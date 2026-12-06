@@ -11,19 +11,18 @@ for i in R(32):
   if 0<=f+x<8 and 0<=r+y<8:
    A[i][d]=Q(f+x,r+y)
    if 0<=f+2*x<8 and 0<=r+2*y<8:L[i][d]=Q(f+2*x,r+2*y)
-def own(p):return 1 if p<3 else -1
-D=((0,1),(2,3),(0,1,2,3))
+D=(0,1),(2,3),R(4)
 def gen(b,s):
  cp=[]
  for i,p in enumerate(b):
-  if not p or own(p)!=s:continue
+  if not p or (p<3)*2-1!=s:continue
   k=p%2==0;ds=D[2]if k else D[s<0]
   st=[(i,b,(i,))]
   while st:
    pos,bd,pa=st.pop();ex=0
    for d in ds:
     a=A[pos][d];l=L[pos][d]
-    if a>=0 and l>=0 and bd[a] and own(bd[a])==-s and not bd[l]:
+    if a>=0 and l>=0 and bd[a] and (bd[a]<3)*2-1==-s and not bd[l]:
      nb=bd[:];nb[l]=nb[pos];nb[pos]=0;nb[a]=0;ex=1
      if not k and l//4==(7 if s>0 else 0):cp.append(pa+(l,))
      else:st.append((l,nb,pa+(l,)))
@@ -31,7 +30,7 @@ def gen(b,s):
  if cp:return cp
  qt=[]
  for i,p in enumerate(b):
-  if not p or own(p)!=s:continue
+  if not p or (p<3)*2-1!=s:continue
   ds=D[2]if p%2==0 else D[s<0]
   for d in ds:
    a=A[i][d]
@@ -42,12 +41,17 @@ def app(b,m):
  for x,y in zip(m,m[1:]):
   fx,rx=C(x);fy,ry=C(y)
   if abs(ry-rx)==2:nb[Q((fx+fy)//2,(rx+ry)//2)]=0
- if(p==1 and m[-1]>27)or(p==3 and m[-1]<4):p+=1
+ if p%2 and m[-1]//4==(7 if p<3 else 0):p+=1
  nb[m[-1]]=p;return nb
-PM=(7,10,14,10,0,4,0,-3,-3,0,4,0,6,10,6,3,9,12,16,12,18,22,18,15,29,32,36,32,30,34,30,27)
+PM=7,10,14,10,0,4,0,-3,-3,0,4,0,6,10,6,3,9,12,16,12,18,22,18,15,29,32,36,32,30,34,30,27
 PK=[(6-abs(2*f-7)-abs(2*r-7))//2*3 for f,r in (C(i) for i in R(32))]
 V=[[0]*32,[100+PM[i] for i in R(32)],[300+PK[i] for i in R(32)],[-100-PM[31-i] for i in R(32)],[-300-PK[31-i] for i in R(32)]]
-def ev(b):return sum(V[p][i]for i,p in enumerate(b))
+VM=0,100,300,-100,-300
+def ev(b):
+ t=m=n=0
+ for i,p in enumerate(b):
+  if p:t+=V[p][i];m+=VM[p];n+=1
+ return t+m*(24-n)//32
 _r=random.Random(7)
 Z=[[_r.getrandbits(64)if j else 0 for j in R(5)]for _ in R(32)]
 ZS=_r.getrandbits(64)
@@ -57,11 +61,12 @@ def hs(b,s):
   if p:h^=Z[i][p]
  return h
 def apph(b,m,h):
- nb=app(b,m);h^=ZS
- for i in R(32):
-  if b[i]!=nb[i]:h^=Z[i][b[i]]^Z[i][nb[i]]
+ nb=app(b,m);h^=ZS^Z[m[0]][b[m[0]]]^Z[m[-1]][nb[m[-1]]]
+ for x,y in zip(m,m[1:]):
+  fx,rx=C(x);fy,ry=C(y)
+  if abs(ry-rx)==2:q=Q((fx+fy)//2,(rx+ry)//2);h^=Z[q][b[q]]
  return nb,h
-TT={};ND=[0];BUD=6500;INF=10**9;MATE=100000
+TT={};ND=[0];BUD=14000;INF=10**9;MATE=100000;KL={}
 class TO(Exception):pass
 def S(b,s,dep,a,be,ply,h):
  ND[0]+=1
@@ -81,33 +86,38 @@ def S(b,s,dep,a,be,ply,h):
  def sc(m):
   v=10**7*(m==bm)
   fx,rx=C(m[0]);fy,ry=C(m[1])
-  if abs(ry-rx)==2:v+=1000+10*(100 if b[Q((fx+fy)//2,(rx+ry)//2)]%2 else 300)
-  if b[m[0]]%2==1 and m[-1]//4 in(0,7):v+=500
+  if cap:v+=1000+10*(100 if b[Q((fx+fy)//2,(rx+ry)//2)]%2 else 300)
+  if b[m[0]]%2 and m[-1]//4%7==0:v+=500
+  if m==KL.get(ply):v+=450
   return v
  ms.sort(key=sc,reverse=True)
  a0=a;best=-INF;bb=ms[0]
  for m in ms:
   nb,h2=apph(b,m,h)
-  v=-S(nb,-s,dep-1,-be,-a,ply+1,h2)
+  v=-S(nb,-s,dep-1,-be,-a,ply+1,h2)if best==-INF else-S(nb,-s,dep-1,-a-1,-a,ply+1,h2)
+  if best>-INF and a<v<be:v=-S(nb,-s,dep-1,-be,-a,ply+1,h2)
   if v>best:best=v;bb=m
   if v>a:a=v
-  if a>=be:break
+  if a>=be:
+   if not cap:KL[ply]=m
+   break
  TT[h]=(dep,best,(best<=a0)*2+(best>=be),bb)
- if len(TT)>300000:TT.clear()
+ if len(TT)>3e5:TT.clear()
  return best
 def best(b,s):
  ND[0]=0;TT.clear()
- ms=gen(b,s);bm=ms[0];h0=hs(b,s);dep=2
+ ms=gen(b,s)
+ if len(ms)==1:return ms[0]
+ bm=ms[0];h0=hs(b,s);dep=2;RS={}
  while dep<=30:
   try:
-   ms.sort(key=lambda m:m!=bm);be=-INF;a=-INF
+   ms.sort(key=lambda m:-RS.get(m,0));a=-INF
    for m in ms:
     nb,h2=apph(b,m,h0)
-    v=-S(nb,-s,dep-1,-INF,-a,1,h2)
-    if v>be:be=v;bm=m
-    if v>a:a=v
+    v=-S(nb,-s,dep-1,-INF,-a,1,h2);RS[m]=v
+    if v>a:a=v;bm=m
   except TO:break
-  dep+=2
+  dep+=1
  return bm
 def init():return[1]*12+[0]*8+[3]*12
 def parse(t):
